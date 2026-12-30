@@ -13,34 +13,34 @@ permissions:
 jobs:
   test:
     name: Julia CPU tests
-    # pull_request stays on the GitHub-hosted, sandboxed runner — this repo is public,
-    # and routing fork pull_request runs to the self-hosted runner would let an
-    # untrusted PR execute arbitrary code on that machine. Only push (to main) and
-    # manual dispatch, which require write access, use the self-hosted runner.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'self-hosted' }}
+    # PRs, main, and manual runs use the same GitHub-hosted Linux image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      XAIVIZ_CUDA_AVAILABLE: "false"
+      LIBGL_ALWAYS_SOFTWARE: "1"
 
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up Julia
         uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
         with:
           version: '1.13.2'
 
-      - name: Cache Julia artifacts
-        uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
-
       - name: Install Xvfb/OpenGL deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgl1 mesa-utils
+          sudo apt-get install -y xvfb xauth libgl1 libgl1-mesa-dri mesa-utils
 
       - name: Instantiate
         env:
           # The default Julia pkg-server CDN has been serving corrupted artifact
           # tarballs intermittently ("ERROR: Data Error : jl_*-download"), causing
-          # CI failures unrelated to the docs change. Bypass it and fetch
+          # CI failures. Bypass it and fetch
           # artifacts directly from their origin instead.
           JULIA_PKG_SERVER: ""
           # Instantiate should finish downloading sources before precompile
@@ -57,20 +57,27 @@ jobs:
           done
           exit 1
 
-      - name: Headless smoke load (no display required)
-        run: julia --project=. -e 'using XAIDissectViz; println("XAIDissectViz loaded headlessly")'
+      - name: Headless report loader smoke
+        run: |
+          unset DISPLAY
+          julia --startup-file=no --project=. test/smoke.jl report
+
+      - name: Software OpenGL visualization smoke
+        run: |
+          xvfb-run -a glxinfo -B
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' julia --startup-file=no --project=. test/smoke.jl visualization
 
       - name: Run tests
-        env:
-          XAIVIZ_CUDA_AVAILABLE: "false"
+        id: tests
         run: xvfb-run -a julia --project=. -e 'using Pkg; Pkg.test(coverage=true)'
 
       - name: Process coverage
-        if: ${{ !cancelled() }}
+        id: coverage
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
         uses: julia-actions/julia-processcoverage@03114f09f119417c3242a9fb6e0b722676aedf38 # v1
 
       - name: Upload coverage
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: ${{ !cancelled() && steps.coverage.outcome == 'success' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4
         with:
           files: lcov.info

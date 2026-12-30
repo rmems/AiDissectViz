@@ -489,9 +489,9 @@ end
     end
 end
 
-@testset "launch_atmosphere remains defined but is not invoked in CI" begin
-    # We never invoke launch_atmosphere here — it requires GLMakie + a
-    # display / OpenGL context. CI just confirms the symbol is wired up.
+@testset "launch_atmosphere is available without starting a viewer" begin
+    # The separate Xvfb smoke invokes the actual viewer. Keep GLMakie lazy in
+    # this process so the headless invariants below still apply.
     @test isdefined(XAIDissectViz, :launch_atmosphere)
     @test launch_atmosphere isa Function
 end
