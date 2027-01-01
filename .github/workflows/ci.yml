@@ -37,6 +37,7 @@ jobs:
           sudo apt-get install -y xvfb xauth libgl1 libgl1-mesa-dri mesa-utils
 
       - name: Instantiate
+        id: bootstrap
         env:
           # The default Julia pkg-server CDN has been serving corrupted artifact
           # tarballs intermittently ("ERROR: Data Error : jl_*-download"), causing
@@ -62,13 +63,16 @@ jobs:
           unset DISPLAY
           julia --startup-file=no --project=. test/smoke.jl report
 
+      # Collect independent results after setup. Each failure still fails the job.
       - name: Software OpenGL visualization smoke
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: |
           xvfb-run -a glxinfo -B
           xvfb-run -a --server-args='-screen 0 1600x1000x24' julia --startup-file=no --project=. test/smoke.jl visualization
 
       - name: Run tests
         id: tests
+        if: ${{ !cancelled() && steps.bootstrap.outcome == 'success' }}
         run: xvfb-run -a julia --project=. -e 'using Pkg; Pkg.test(coverage=true)'
 
       - name: Process coverage

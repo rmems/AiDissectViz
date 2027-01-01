@@ -13,19 +13,19 @@ bundle = mktempdir() do dir
     )
     write(
         joinpath(dir, "routing-report.json"),
-        """{"candidate_tensors":[{"block_index":0,"block_slot":11,"shape":[4,4]}]}""",
+        """{"candidate_tensors":[{"block_index":1,"block_slot":11,"shape":[4,4]}]}""",
     )
     write(
         joinpath(dir, "experts.json"),
-        """{"blocks":[{"block_index":0,"experts":[{"expert_index":0,"tensors":[{"total_elements":16}]}]}]}""",
+        """{"blocks":[{"block_index":1,"experts":[{"expert_index":2,"tensors":[{"total_elements":16}]}]}]}""",
     )
     write(
         joinpath(dir, "stats.json"),
-        """{"tensors":[{"block_index":0,"structural_name":"router","l2_norm":2.5}]}""",
+        """{"tensors":[{"block_index":1,"structural_name":"router","l2_norm":2.5}]}""",
     )
     write(
         joinpath(dir, "saaq-readiness.json"),
-        """{"layer_readiness":[{"block_index":0,"max_risk_score":0.5,"routing_critical":true}]}""",
+        """{"layer_readiness":[{"block_index":1,"max_risk_score":0.5,"routing_critical":true}]}""",
     )
     load_report_bundle(dir)
 end
@@ -39,21 +39,21 @@ if only(ARGS) == "report"
         @test bundle.metadata["n_experts"] == 4
         @test bundle.metadata["n_blocks"] == 2
         router = only(bundle.routers)
-        @test (router.block, router.slot, router.shape) == (1, 11, "4x4")
+        @test (router.block, router.slot, router.shape) == (2, 11, "4x4")
         expert = only(bundle.experts)
-        @test (expert.block, expert.expert_id, expert.params) == (1, 1, 16)
+        @test (expert.block, expert.expert_id, expert.params) == (2, 3, 16)
         metric = only(bundle.tensor_metrics)
-        @test (metric.name, metric.block, metric.norm) == ("router", 1, 2.5f0)
+        @test (metric.name, metric.block, metric.norm) == ("router", 2, 2.5f0)
         readiness = only(bundle.saaq)
         @test (readiness.block, readiness.risk_score, readiness.status) ==
-              (1, 0.5f0, "critical")
+              (2, 0.5f0, "critical")
         @test all(id -> !(id.name in ("GLMakie", "CUDA")), keys(Base.loaded_modules))
     end
 else
-    fig = launch_atmosphere(bundle; backend = CPUBackend())
     import GLMakie
     @testset "Atmosphere renders with software OpenGL" begin
         try
+            fig = launch_atmosphere(bundle; backend = CPUBackend())
             @test fig isa GLMakie.Figure
             mktempdir() do dir
                 path = joinpath(dir, "atmosphere.png")
