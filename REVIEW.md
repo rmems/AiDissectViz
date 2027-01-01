@@ -77,23 +77,21 @@ julia --project=format -e 'using JuliaFormatter; exit(format(".") ? 0 : 1)'
 
 ### Remote CI Commands (GitHub Actions — `.github/workflows/ci.yml`)
 
-The CI workflow runs on `ubuntu-latest` with Julia 1.13.2 and `XAIVIZ_CUDA_AVAILABLE=false`:
+CPU CI uses GitHub-hosted `ubuntu-24.04` and Julia 1.13.2. After setup succeeds,
+either smoke check can fail without skipping the CPU suite. Each check is required.
 
 ```bash
-# CI step 1: Install system deps
-sudo apt-get update && sudo apt-get install -y xvfb libgl1 mesa-utils
+sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1 libgl1-mesa-dri mesa-utils
+export XAIVIZ_CUDA_AVAILABLE=false LIBGL_ALWAYS_SOFTWARE=1
 
-# CI step 2: Instantiate + precompile
-xvfb-run -a julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+JULIA_PKG_SERVER="" JULIA_PKG_PRECOMPILE_AUTO=0 xvfb-run -a julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
 
-# CI step 3: Smoke load
-julia --project=. -e 'using XAIDissectViz; println("XAIDissectViz loaded headlessly")'
+(unset DISPLAY; julia --startup-file=no --project=. test/smoke.jl report)
+xvfb-run -a glxinfo -B
+xvfb-run -a --server-args='-screen 0 1600x1000x24' julia --startup-file=no --project=. test/smoke.jl visualization
 
-# CI step 4: Run tests (CPU-only, coverage enabled; xvfb-run because Aqua's persistent-tasks
-# check precompiles GLMakie in a wrapper env)
-XAIVIZ_CUDA_AVAILABLE=false xvfb-run -a julia --project=. -e 'using Pkg; Pkg.test(coverage=true)'
-
-# CI step 5: Process + upload coverage (julia-processcoverage action → Codecov)
+# Aqua precompiles GLMakie in a wrapper environment that needs a display.
+xvfb-run -a julia --project=. -e 'using Pkg; Pkg.test(coverage=true)'
 ```
 
 ---
